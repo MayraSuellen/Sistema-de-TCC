@@ -1,0 +1,312 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Papel {
+  ALUNO
+  ORIENTADOR
+  AVALIADOR
+  COORDENADOR
+}
+
+enum StatusTcc {
+  EM_DESENVOLVIMENTO
+  PRONTO_PARA_REVISAO
+  SOLICITADA_CORRECAO
+  ENTREGA_CONCLUIDA
+}
+
+// Pessoa (abstrata no diagrama): dados comuns de login. O papel define qual perfil existe.
+model Pessoa {
+  id        Int      @id @default(autoincrement())
+  nome      String
+  email     String   @unique
+  senhaHash String
+  telefone  String?
+  ativo     Boolean  @default(true)
+  papel     Papel
+  criadoEm  DateTime @default(now())
+
+  aluno       Aluno?
+  orientador  Orientador?
+  coordenador Coordenador?
+  avaliador   Avaliador?
+
+  avisosRecebidos  Aviso[]       @relation("AvisoDestinatario")
+  prazosCriados    Prazo[]
+  versoesAvaliadas VersaoTcc[]   @relation("VersaoAvaliador")
+  reunioesMarcadas Reuniao[]     @relation("ReuniaoAutor")
+  atasEscritas     Reuniao[]     @relation("ReuniaoAtaAutor")
+  bancasEnviadas   Banca[]       @relation("BancaRemetente")
+  bancasMembro     BancaMembro[]
+}
+
+model Aluno {
+  pessoaId  Int    @id
+  pessoa    Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+  matricula String @unique
+  curso     String
+  periodo   Int
+  tcc       Tcc?
+}
+
+model Orientador {
+  pessoaId          Int    @id
+  pessoa            Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+  areaAtuacao       String
+  limiteOrientandos Int    @default(25)
+
+  vinculos VinculoOrientacao[]
+}
+
+model Coordenador {
+  pessoaId     Int    @id
+  pessoa       Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+  departamento String
+}
+
+model Avaliador {
+  pessoaId    Int    @id
+  pessoa      Pessoa @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+  areaAtuacao String
+  instituicao String
+}
+
+model Tcc {
+  id           Int       @id @default(autoincrement())
+  titulo       String
+  resumo       String    @db.Text
+  areaPesquisa String
+  status       StatusTcc @default(EM_DESENVOLVIMENTO)
+  dataInicio   DateTime  @default(now()) @db.Date
+
+  alunoId Int   @unique
+  aluno   Aluno @relation(fields: [alunoId], references: [pessoaId])
+
+  vinculos VinculoOrientacao[]
+  prazos   Prazo[]
+  versoes  VersaoTcc[]
+  reunioes Reuniao[]
+  etapas   Etapa[]
+  banca    Banca?
+}
+
+// Historico de orientadores do TCC. O orientador atual e o vinculo com ativo = true.
+model VinculoOrientacao {
+  id                 Int       @id @default(autoincrement())
+  dataInicio         DateTime  @default(now()) @db.Date
+  dataFim            DateTime? @db.Date
+  ativo              Boolean   @default(true)
+  motivoEncerramento String?
+
+  tccId        Int
+  tcc          Tcc        @relation(fields: [tccId], references: [id])
+  orientadorId Int
+  orientador   Orientador @relation(fields: [orientadorId], references: [pessoaId])
+
+  @@index([tccId])
+  @@index([orientadorId, ativo])
+}
+
+enum TipoMarco {
+  QUALIFICACAO
+  ENTREGA_PARCIAL
+  DEFESA
+}
+
+// Prazo (marco). Com tccId e um marco individual definido pelo orientador;
+// sem tccId e um prazo geral do curso, definido pela coordenacao e valido para todos.
+model Prazo {
+  id           Int       @id @default(autoincrement())
+  tipo         TipoMarco
+  dataLimite   DateTime  @db.Date
+  descricao    String?
+  concluidoEm  DateTime?
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+
+  tccId       Int?
+  tcc         Tcc?   @relation(fields: [tccId], references: [id], onDelete: Cascade)
+  criadoPorId Int
+  criadoPor   Pessoa @relation(fields: [criadoPorId], references: [id])
+
+  @@index([tccId, dataLimite])
+}
+
+enum TipoAviso {
+  COMUNICADO
+  PRAZO
+  ENTREGA_ENVIADA
+  ENTREGA_AVALIADA
+  ORIENTADOR_ALTERADO
+  REUNIAO
+  BANCA_ENVIADA
+}
+
+// Aviso para uma pessoa: gerado pelo sistema (prazo, entrega, transferencia)
+// ou publicado pela coordenacao como comunicado.
+model Aviso {
+  id       Int       @id @default(autoincrement())
+  tipo     TipoAviso
+  titulo   String
+  mensagem String?   @db.Text
+  link     String?
+  lidoEm   DateTime?
+  criadoEm DateTime  @default(now())
+
+  destinatarioId Int
+  destinatario   Pessoa @relation("AvisoDestinatario", fields: [destinatarioId], references: [id], onDelete: Cascade)
+
+  @@index([destinatarioId, criadoEm])
+}
+
+enum SituacaoVersao {
+  AGUARDANDO_REVISAO
+  CORRECAO_SOLICITADA
+  APROVADA
+  SUBSTITUIDA
+}
+
+// ===== Etapas do TCC =====
+enum TipoEtapa {
+  CAPITULO
+  TCC_COMPLETO
+  OUTRO
+}
+
+enum StatusEtapa {
+  PENDENTE
+  EM_ANDAMENTO
+  EM_AVALIACAO
+  CORRECAO_SOLICITADA
+  APROVADA
+}
+
+// Uma etapa e "o que precisa ser entregue" (capitulo, TCC completo, outro material).
+// O status da etapa e consequencia das acoes (enviar versao, avaliar).
+model Etapa {
+  id       Int         @id @default(autoincrement())
+  nome     String
+  tipo     TipoEtapa
+  ordem    Int
+  status   StatusEtapa @default(PENDENTE)
+  criadaEm DateTime    @default(now())
+
+  tccId   Int
+  tcc     Tcc         @relation(fields: [tccId], references: [id], onDelete: Cascade)
+  versoes VersaoTcc[]
+
+  @@unique([tccId, nome])
+  @@index([tccId, ordem])
+}
+
+// RF04: cada envio do aluno e uma versao numerada (v1, v2...). O arquivo fica
+// no armazenamento (pasta UPLOAD_DIR); aqui so o caminho e os metadados.
+// Se o aluno envia outra versao antes da avaliacao, a pendente vira SUBSTITUIDA.
+model VersaoTcc {
+  id             Int            @id @default(autoincrement())
+  numero         Int
+  observacoes    String?        @db.Text
+  arquivoNome    String
+  arquivoTipo    String
+  arquivoTamanho Int
+  arquivoCaminho String
+  situacao       SituacaoVersao @default(AGUARDANDO_REVISAO)
+  parecer        String?        @db.Text
+  enviadaEm      DateTime       @default(now())
+  avaliadaEm     DateTime?
+
+  tccId       Int
+  tcc         Tcc     @relation(fields: [tccId], references: [id], onDelete: Cascade)
+  etapaId     Int
+  etapa       Etapa   @relation(fields: [etapaId], references: [id], onDelete: Cascade)
+  avaliadorId Int?
+  avaliador   Pessoa? @relation("VersaoAvaliador", fields: [avaliadorId], references: [id])
+  banca       Banca?
+
+  @@unique([etapaId, numero]) // o numero da versao conta dentro da etapa
+  @@index([tccId])
+}
+
+enum FormatoReuniao {
+  PRESENCIAL
+  ONLINE
+}
+
+enum ResultadoBanca {
+  APROVADA
+  REPROVADA
+}
+
+// RF06: reuniao de orientacao e a ata (anotacoes/feedback). Fica ligada ao TCC,
+// e nao ao orientador, para o historico sobreviver a troca de orientador.
+// Com inicio no futuro e uma reuniao marcada; no passado, uma reuniao registrada.
+model Reuniao {
+  id          Int            @id @default(autoincrement())
+  pauta       String
+  inicio      DateTime
+  duracaoMin  Int
+  formato     FormatoReuniao
+  local       String?
+  ata         String?        @db.Text
+  ataEm       DateTime?
+  canceladaEm DateTime?
+  criadaEm    DateTime       @default(now())
+
+  tccId      Int
+  tcc        Tcc     @relation(fields: [tccId], references: [id], onDelete: Cascade)
+  autorId    Int
+  autor      Pessoa  @relation("ReuniaoAutor", fields: [autorId], references: [id])
+  ataAutorId Int?
+  ataAutor   Pessoa? @relation("ReuniaoAtaAutor", fields: [ataAutorId], references: [id])
+
+  @@index([tccId, inicio])
+}
+
+// Banca de avaliacao do TCC
+model Banca {
+  id        Int      @id @default(autoincrement())
+  protocolo String   @unique
+  enviadaEm DateTime @default(now())
+
+  tccId Int @unique
+  tcc   Tcc @relation(fields: [tccId], references: [id], onDelete: Cascade)
+
+  versaoId Int       @unique
+  versao   VersaoTcc @relation(fields: [versaoId], references: [id])
+
+  remetenteId Int
+  remetente   Pessoa @relation("BancaRemetente", fields: [remetenteId], references: [id])
+
+  membros BancaMembro[]
+
+  mediaFinal    Float?
+  resultado     ResultadoBanca?
+  encerradaEm   DateTime?
+
+  @@index([remetenteId])
+}
+
+// Avaliadores participantes da banca
+model BancaMembro {
+  id Int @id @default(autoincrement())
+
+  bancaId Int
+  banca   Banca @relation(fields: [bancaId], references: [id], onDelete: Cascade)
+
+  avaliadorId Int
+  avaliador   Pessoa @relation(fields: [avaliadorId], references: [id])
+
+    nota          Float?
+  comentario     String?
+  avaliadoEm    DateTime?
+
+  @@unique([bancaId, avaliadorId])
+  @@index([avaliadorId])
+}

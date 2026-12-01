@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* FlowTCC - tokens do prototipo */
+@theme {
+  --color-sapphire: #1a365d;
+  --color-sapphire-600: #234876;
+  --color-flow-green: #0e8a5f;
+  --color-flow-green-bg: #e6f6ef;
+  --color-flow-orange: #f97316;
+  --color-flow-orange-bg: #fff1e6;
+  --color-flow-red: #ef4444;
+  --color-flow-red-bg: #fdeaea;
+  --shadow-flow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-flow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+body {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  background: #f8fafc;
+  color: #475569;
+}
+
+/* FullCalendar no estilo do prototipo (botoes de contorno, titulo em safira) */
+.calendario-flow {
+  --fc-border-color: #e2e8f0;
+  --fc-today-bg-color: #fff1e6;
+  --fc-button-bg-color: #ffffff;
+  --fc-button-border-color: #e2e8f0;
+  --fc-button-text-color: #475569;
+  --fc-button-hover-bg-color: #ffffff;
+  --fc-button-hover-border-color: #1a365d;
+  --fc-button-active-bg-color: #f1f5f9;
+  --fc-button-active-border-color: #1a365d;
+}
+.calendario-flow .fc-toolbar-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1a365d;
+}
+.calendario-flow .fc-button {
+  font-size: 12px;
+  box-shadow: none !important;
+}
+.calendario-flow .fc-button:hover {
+  color: #1a365d;
+}
